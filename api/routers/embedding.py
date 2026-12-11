@@ -90,7 +90,7 @@ async def embed_content(embed_request: EmbedRequest):
 
                 # Same refusal as POST /sources/{id}/insights: there is nothing
                 # to embed, and vectorize() would raise a plain ValueError (500).
-                if not source_item.full_text or not source_item.full_text.strip():
+                if not source_item.full_text:
                     raise InvalidInputError("Source has no text content")
 
                 # Submit embed_source job (returns command_id for tracking)
