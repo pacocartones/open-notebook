@@ -49,8 +49,7 @@ export interface RebuildStats {
 
 export interface RebuildStatusResponse {
   command_id: string
-  // surreal-commands reports a job waiting in the queue as 'new'
-  status: 'new' | 'running' | 'completed' | 'failed'
+  status: 'queued' | 'running' | 'completed' | 'failed'
   progress?: RebuildProgress
   stats?: RebuildStats
   started_at?: string
