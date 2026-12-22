@@ -1,0 +1,32 @@
+name: Live podcast queue check
+on:
+  push:
+    branches: ['pc/onb-NQ1-live']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SURREAL_URL: ws://127.0.0.1:8000/rpc
+      SURREAL_USER: root
+      SURREAL_PASSWORD: root
+      SURREAL_NAMESPACE: open_notebook
+      SURREAL_DATABASE: open_notebook
+      OPEN_NOTEBOOK_ENCRYPTION_KEY: throwaway-ci-value
+      OLLAMA_API_BASE: http://127.0.0.1:9
+      OPENAI_API_KEY: not-a-key
+      OPENAI_BASE_URL: http://127.0.0.1:9/v1
+      API_RELOAD: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - run: uv python install && uv sync
+      - name: Start SurrealDB
+        run: docker run -d --name db -p 127.0.0.1:8000:8000 surrealdb/surrealdb:v2 start --user root --pass root memory
+      - name: Observe the queue through the API
+        run: uv run python .live/observe.py
+      - name: Logs
+        if: always()
+        run: tail -n 60 api.log; echo ----; tail -n 80 worker.log
