@@ -55,19 +55,15 @@ const unfinishedJobs = new Set<string>()
 async function fetchEpisodes() {
   // Check the jobs before reading the list: once a job has finished, the list
   // read after it is final. A failed check keeps the job for the next poll.
-  const finishedJobs: string[] = []
   await Promise.all(
     [...unfinishedJobs].map(async (jobId) => {
       const status = await podcastsApi.getJobStatus(jobId).catch(() => 'new')
       if (status !== 'new' && status !== 'running') {
-        finishedJobs.push(jobId)
+        unfinishedJobs.delete(jobId)
       }
     })
   )
-  const episodes = await podcastsApi.listEpisodes()
-  // Only now: if the list cannot be read, the next poll has to try again.
-  finishedJobs.forEach((jobId) => unfinishedJobs.delete(jobId))
-  return episodes
+  return podcastsApi.listEpisodes()
 }
 
 export function usePodcastEpisodes(options?: { autoRefresh?: boolean }) {
