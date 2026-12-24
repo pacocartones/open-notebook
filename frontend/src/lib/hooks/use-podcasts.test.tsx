@@ -134,4 +134,29 @@ describe('podcast episode list polling', () => {
     await wait(POLL_MS)
     await expectNoMorePolling()
   })
+
+  it('keeps polling when the list cannot be read after the job finished', async () => {
+    const { result } = renderPodcasts()
+    await wait(100)
+    await generate(result)
+
+    server = { job: 'completed', episodes: [episode('episode:1', 'completed')] }
+    api.listEpisodes.mockRejectedValueOnce(new Error('network'))
+    await wait(POLL_MS)
+    expect(shown(result)).toEqual([])
+
+    await wait(POLL_MS)
+    expect(shown(result)).toEqual(['episode:1 completed'])
+    await expectNoMorePolling()
+  })
+
+  it('stops when the job status can never be read', async () => {
+    const { result } = renderPodcasts()
+    await wait(100)
+    api.getJobStatus.mockRejectedValue(new Error('Failed to get job status'))
+    await generate(result)
+
+    await wait(20 * POLL_MS)
+    await expectNoMorePolling()
+  })
 })
