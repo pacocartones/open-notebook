@@ -168,9 +168,6 @@ class PodcastService:
                 else None,
                 "progress": getattr(status, "progress", None) if status else None,
             }
-        except ValueError:
-            # What get_command_status raises for a job that does not exist
-            raise HTTPException(status_code=404, detail="Podcast job not found")
         except Exception as e:
             logger.error(f"Failed to get podcast job status: {e}")
             raise HTTPException(status_code=500, detail="Failed to get job status")
