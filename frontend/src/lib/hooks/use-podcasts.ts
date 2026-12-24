@@ -23,8 +23,6 @@ const serverDetail = (error: unknown): string =>
   (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? ''
 
 const EPISODES_POLL_MS = 15_000
-// About 5 minutes of polls.
-const MAX_FAILED_JOB_CHECKS = 20
 
 export function useLanguages() {
   return useQuery({
@@ -52,29 +50,20 @@ function hasActiveEpisodes(episodes: PodcastEpisode[]) {
 // Generate and Retry return once the job is queued, but the worker creates the
 // episode only when it runs the job. Until these jobs finish, the list keeps
 // polling even though it has no active episode to show.
-const unfinishedJobs = new Set<{ id: string; failedChecks: number }>()
+const unfinishedJobs = new Set<string>()
 
 async function fetchEpisodes() {
   // Check the jobs before reading the list: once a job has finished, the list
-  // read after it is final.
-  const jobs = [...unfinishedJobs]
-  const statuses = await Promise.all(
-    jobs.map((job) => podcastsApi.getJobStatus(job.id).catch(() => null))
+  // read after it is final. A failed check keeps the job for the next poll.
+  await Promise.all(
+    [...unfinishedJobs].map(async (jobId) => {
+      const status = await podcastsApi.getJobStatus(jobId).catch(() => 'new')
+      if (status !== 'new' && status !== 'running') {
+        unfinishedJobs.delete(jobId)
+      }
+    })
   )
-  const episodes = await podcastsApi.listEpisodes()
-
-  // Only now that the list has loaded can a finished job be dropped. A failed
-  // check keeps the job for the next poll, but not for ever: the API answers a
-  // job it no longer knows with the same 500 as a temporary failure.
-  jobs.forEach((job, index) => {
-    const status = statuses[index]
-    job.failedChecks = status === null ? job.failedChecks + 1 : 0
-    const unfinished = status === null || status === 'new' || status === 'running'
-    if (!unfinished || job.failedChecks >= MAX_FAILED_JOB_CHECKS) {
-      unfinishedJobs.delete(job)
-    }
-  })
-  return episodes
+  return podcastsApi.listEpisodes()
 }
 
 export function usePodcastEpisodes(options?: { autoRefresh?: boolean }) {
@@ -138,7 +127,7 @@ export function useRetryPodcastEpisode() {
   return useMutation({
     mutationFn: (episodeId: string) => podcastsApi.retryEpisode(episodeId),
     onSuccess: async (response) => {
-      unfinishedJobs.add({ id: response.job_id, failedChecks: 0 })
+      unfinishedJobs.add(response.job_id)
       await queryClient.refetchQueries({ queryKey: QUERY_KEYS.podcastEpisodes })
       toast({
         title: t('podcasts.retryStarted'),
@@ -440,7 +429,7 @@ export function useGeneratePodcast() {
     mutationFn: (payload: PodcastGenerationRequest) =>
       podcastsApi.generatePodcast(payload),
     onSuccess: async (response) => {
-      unfinishedJobs.add({ id: response.job_id, failedChecks: 0 })
+      unfinishedJobs.add(response.job_id)
       await queryClient.refetchQueries({ queryKey: QUERY_KEYS.podcastEpisodes })
       toast({
         title: t('podcasts.generationStarted'),
