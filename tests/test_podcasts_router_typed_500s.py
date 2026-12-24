@@ -201,3 +201,14 @@ async def test_router_calls_service_once_with_request_arguments(
 
     service_mock.assert_awaited_once()
     assert service_mock.await_args == expected_call
+
+
+def test_unknown_job_returns_404(client):
+    # The real get_command_status, on a query that finds no such command.
+    with patch(
+        "surreal_commands.repository.repo_query", new=AsyncMock(return_value=[])
+    ):
+        response = client.get("/api/podcasts/jobs/command:gone")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Podcast job not found"
