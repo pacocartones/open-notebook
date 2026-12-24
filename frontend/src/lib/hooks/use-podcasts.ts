@@ -5,7 +5,7 @@ import { podcastsApi, EpisodeProfileInput, SpeakerProfileInput } from '@/lib/api
 import { QUERY_KEYS } from '@/lib/api/query-client'
 import { useToast } from '@/lib/hooks/use-toast'
 import { useTranslation } from '@/lib/hooks/use-translation'
-import { getApiErrorKey, getApiErrorMessage } from '@/lib/utils/error-handler'
+import { getApiErrorKey, getApiErrorMessage, isNotFoundError } from '@/lib/utils/error-handler'
 
 import {
   ACTIVE_EPISODE_STATUSES,
@@ -54,16 +54,23 @@ const unfinishedJobs = new Set<string>()
 
 async function fetchEpisodes() {
   // Check the jobs before reading the list: once a job has finished, the list
-  // read after it is final. A failed check keeps the job for the next poll.
+  // read after it is final. A failed check keeps the job for the next poll,
+  // unless the API says that there is no such job.
+  const finishedJobs: string[] = []
   await Promise.all(
     [...unfinishedJobs].map(async (jobId) => {
-      const status = await podcastsApi.getJobStatus(jobId).catch(() => 'new')
+      const status = await podcastsApi
+        .getJobStatus(jobId)
+        .catch((error) => (isNotFoundError(error) ? 'unknown' : 'new'))
       if (status !== 'new' && status !== 'running') {
-        unfinishedJobs.delete(jobId)
+        finishedJobs.push(jobId)
       }
     })
   )
-  return podcastsApi.listEpisodes()
+  const episodes = await podcastsApi.listEpisodes()
+  // Only now: if the list cannot be read, the next poll has to try again.
+  finishedJobs.forEach((jobId) => unfinishedJobs.delete(jobId))
+  return episodes
 }
 
 export function usePodcastEpisodes(options?: { autoRefresh?: boolean }) {

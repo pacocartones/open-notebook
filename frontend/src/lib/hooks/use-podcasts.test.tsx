@@ -134,4 +134,31 @@ describe('podcast episode list polling', () => {
     await wait(POLL_MS)
     await expectNoMorePolling()
   })
+
+  it('keeps polling when the list cannot be read after the job finished', async () => {
+    const { result } = renderPodcasts()
+    await wait(100)
+    await generate(result)
+
+    server = { job: 'completed', episodes: [episode('episode:1', 'completed')] }
+    api.listEpisodes.mockRejectedValueOnce(new Error('network'))
+    await wait(POLL_MS)
+    expect(shown(result)).toEqual([])
+
+    await wait(POLL_MS)
+    expect(shown(result)).toEqual(['episode:1 completed'])
+    await expectNoMorePolling()
+  })
+
+  it('stops when the API says that the job does not exist', async () => {
+    const { result } = renderPodcasts()
+    await wait(100)
+    await generate(result)
+
+    api.getJobStatus.mockRejectedValue(
+      Object.assign(new Error('HTTP 404'), { isAxiosError: true, response: { status: 404 } })
+    )
+    await wait(POLL_MS)
+    await expectNoMorePolling()
+  })
 })
